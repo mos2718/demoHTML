@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ICU 護理站數位儀表板｜示範</title>
+<style>
+:root{
+  --bg:#0b1220;--panel:#141f31;--panel2:#1a2940;--line:#293a52;
+  --text:#e8eef7;--muted:#9fb0c6;--green:#36c98f;--yellow:#f3bd4f;
+  --red:#ff6577;--blue:#64b5f6;--purple:#b69cff;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,-apple-system,"Noto Sans TC",sans-serif}
+header{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:18px 24px;border-bottom:1px solid var(--line);background:#101a2a;position:sticky;top:0;z-index:5}
+h1{font-size:21px;margin:0 0 3px} .sub{color:var(--muted);font-size:12px}
+.header-right{display:flex;align-items:center;gap:16px;color:var(--muted);font-size:12px}
+.live{color:var(--green);font-weight:700}.live:before{content:"";display:inline-block;width:8px;height:8px;background:var(--green);border-radius:50%;margin-right:7px}
+main{padding:18px 24px 28px;max-width:1600px;margin:auto}
+.summary{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin-bottom:16px}
+.card,.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px}
+.card{padding:14px 16px}.metric-label{color:var(--muted);font-size:12px}.metric{font-size:28px;font-weight:750;margin:5px 0 1px}.metric-note{font-size:11px;color:var(--muted)}
+.metric.red{color:var(--red)}.metric.yellow{color:var(--yellow)}.metric.green{color:var(--green)}
+.layout{display:grid;grid-template-columns:minmax(0,1.8fr) minmax(300px,1fr);gap:14px;align-items:start}
+.panel{padding:15px;margin-bottom:14px}.panel-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;gap:10px}
+h2{font-size:15px;margin:0}.hint{font-size:11px;color:var(--muted)}
+.beds{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.bed{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:12px;cursor:pointer;text-align:left;color:inherit;width:100%;transition:.15s}
+.bed:hover,.bed.selected{border-color:var(--blue);box-shadow:0 0 0 1px #64b5f655}
+.bed-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+.bed-name{font-weight:750;font-size:15px}.status{font-size:10px;padding:3px 7px;border-radius:20px;font-weight:700}
+.stable{background:#174b3d;color:#7be0b7}.watch{background:#5a451e;color:#ffd77c}.urgent{background:#5a2631;color:#ff9eaa}
+.patient{font-size:12px;color:var(--muted);margin-bottom:9px}
+.vitals{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}
+.vital{background:#111d2d;border-radius:7px;padding:7px}.vital b{display:block;font-size:18px}.vital span{font-size:10px;color:var(--muted)}
+.vital.alert b{color:var(--red)}.vital.warn b{color:var(--yellow)}
+.bed-foot{display:flex;justify-content:space-between;color:var(--muted);font-size:10px;margin-top:10px}
+.alert-list{display:flex;flex-direction:column;gap:9px}
+.alert-item{display:grid;grid-template-columns:8px 1fr auto;gap:9px;align-items:start;padding:10px;background:var(--panel2);border-radius:8px}
+.dot{width:8px;height:8px;border-radius:50%;margin-top:5px;background:var(--yellow)}.dot.red{background:var(--red)}
+.alert-item strong{display:block;font-size:12px}.alert-item p{margin:2px 0 0;color:var(--muted);font-size:11px}
+.alert-time{font-size:10px;color:var(--muted);white-space:nowrap}
+.tasks{display:flex;flex-direction:column;gap:8px}
+.task{display:flex;gap:9px;align-items:center;font-size:12px;padding:7px 0;border-bottom:1px solid var(--line)}
+.task:last-child{border:0}.task input{accent-color:var(--green);width:15px;height:15px}
+.tag{margin-left:auto;color:var(--muted);font-size:10px}
+.detail-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:12px}
+.detail-cell{background:var(--panel2);padding:10px;border-radius:8px}
+.detail-cell span{display:block;color:var(--muted);font-size:10px}.detail-cell b{font-size:19px}
+canvas{width:100%;height:130px;display:block}
+.legend{display:flex;gap:14px;color:var(--muted);font-size:10px;margin-top:5px}
+.legend i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px}
+footer{color:var(--muted);font-size:10px;text-align:center;padding:10px}
+@media(max-width:1000px){.summary{grid-template-columns:repeat(3,1fr)}.layout{grid-template-columns:1fr}}
+@media(max-width:620px){header{padding:14px;align-items:flex-start}.header-right{flex-direction:column;align-items:flex-end;gap:4px}main{padding:12px}.summary{grid-template-columns:repeat(2,1fr)}.beds{grid-template-columns:repeat(2,minmax(0,1fr))}.detail-grid{grid-template-columns:repeat(2,1fr)}h1{font-size:17px}}
+</style>
+</head>
+<body>
+<header>
+  <div><h1>ICU 護理站數位儀表板</h1><div class="sub">加護病房即時照護總覽・示範資料</div></div>
+  <div class="header-right"><span class="live">系統示範中</span><span id="clock">載入時間…</span><span>護理站：ICU-A</span></div>
+</header>
+<main>
+  <section class="summary">
+    <div class="card"><div class="metric-label">病床使用</div><div class="metric">6 <small style="font-size:14px;color:var(--muted)">/ 8</small></div><div class="metric-note">佔床率 75%</div></div>
+    <div class="card"><div class="metric-label">需優先關注</div><div class="metric red">2</div><div class="metric-note">依示範警示條件彙整</div></div>
+    <div class="card"><div class="metric-label">待處理警示</div><div class="metric yellow">3</div><div class="metric-note">請由臨床人員確認</div></div>
+    <div class="card"><div class="metric-label">待執行照護工作</div><div class="metric">5</div><div class="metric-note">本班尚未完成</div></div>
+    <div class="card"><div class="metric-label">本班護理人力</div><div class="metric green">4</div><div class="metric-note">示範配置，非排班資料</div></div>
+  </section>
+
+  <div class="layout">
+    <div>
+      <section class="panel">
+        <div class="panel-head"><h2>病床與病人監測總覽</h2><span class="hint">選擇病床查看摘要</span></div>
+        <div class="beds" id="beds">
+          <button class="bed selected" data-bed="ICU-01"><div class="bed-top"><span class="bed-name">ICU-01</span><span class="status urgent">優先評估</span></div><div class="patient">病人 A・術後照護</div><div class="vitals"><div class="vital"><b>92</b><span>HR bpm</span></div><div class="vital alert"><b>89%</b><span>SpO₂</span></div><div class="vital warn"><b>92/58</b><span>BP mmHg</span></div></div><div class="bed-foot"><span>呼吸器：使用中</span><span>更新 08:46</span></div></button>
+          <button class="bed" data-bed="ICU-02"><div class="bed-top"><span class="bed-name">ICU-02</span><span class="status stable">穩定</span></div><div class="patient">病人 B・呼吸照護</div><div class="vitals"><div class="vital"><b>78</b><span>HR bpm</span></div><div class="vital"><b>97%</b><span>SpO₂</span></div><div class="vital"><b>118/72</b><span>BP mmHg</span></div></div><div class="bed-foot"><span>呼吸器：使用中</span><span>更新 08:46</span></div></button>
+          <button class="bed" data-bed="ICU-03"><div class="bed-top"><span class="bed-name">ICU-03</span><span class="status watch">觀察中</span></div><div class="patient">病人 C・感染症照護</div><div class="vitals"><div class="vital warn"><b>108</b><span>HR bpm</span></div><div class="vital"><b>95%</b><span>SpO₂</span></div><div class="vital"><b>110/68</b><span>BP mmHg</span></div></div><div class="bed-foot"><span>呼吸器：未使用</span><span>更新 08:45</span></div></button>
+          <button class="bed" data-bed="ICU-04"><div class="bed-top"><span class="bed-name">ICU-04</span><span class="status stable">穩定</span></div><div class="patient">病人 D・心臟照護</div><div class="vitals"><div class="vital"><b>70</b><span>HR bpm</span></div><div class="vital"><b>98%</b><span>SpO₂</span></div><div class="vital"><b>122/76</b><span>BP mmHg</span></div></div><div class="bed-foot"><span>呼吸器：未使用</span><span>更新 08:46</span></div></button>
+          <button class="bed" data-bed="ICU-05"><div class="bed-top"><span class="bed-name">ICU-05</span><span class="status watch">觀察中</span></div><div class="patient">病人 E・神經照護</div><div class="vitals"><div class="vital"><b>84</b><span>HR bpm</span></div><div class="vital"><b>96%</b><span>SpO₂</span></div><div class="vital warn"><b>148/88</b><span>BP mmHg</span></div></div><div class="bed-foot"><span>呼吸器：未使用</span><span>更新 08:44</span></div></button>
+          <button class="bed" data-bed="ICU-06"><div class="bed-top"><span class="bed-name">ICU-06</span><span class="status stable">穩定</span></div><div class="patient">病人 F・術後照護</div><div class="vitals"><div class="vital"><b>76</b><span>HR bpm</span></div><div class="vital"><b>97%</b><span>SpO₂</span></div><div class="vital"><b>116/70</b><span>BP mmHg</span></div></div><div class="bed-foot"><span>呼吸器：未使用</span><span>更新 08:46</span></div></button>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head"><h2 id="detail-title">ICU-01 病人監測摘要</h2><span class="hint">數值為模擬資料</span></div>
+        <div class="detail-grid">
+          <div class="detail-cell"><span>心率 HR</span><b id="d-hr">92 bpm</b></div>
+          <div class="detail-cell"><span>血氧 SpO₂</span><b id="d-spo2">89%</b></div>
+          <div class="detail-cell"><span>血壓 BP</span><b id="d-bp">92/58</b></div>
+          <div class="detail-cell"><span>體溫 Temp</span><b id="d-temp">37.8°C</b></div>
+        </div>
+        <div class="panel-head"><h2>生命徵象趨勢（近 6 小時）</h2><span class="hint">示意曲線，非實際量測</span></div>
+        <canvas id="trend" width="900" height="180" aria-label="生命徵象趨勢示意圖"></canvas>
+        <div class="legend"><span><i style="background:#64b5f6"></i>心率</span><span><i style="background:#36c98f"></i>血氧（%）</span></div>
+      </section>
+    </div>
+
+    <aside>
+      <section class="panel">
+        <div class="panel-head"><h2>警示與待確認事件</h2><span class="hint">3 項</span></div>
+        <div class="alert-list">
+          <div class="alert-item"><span class="dot red"></span><div><strong>ICU-01｜血氧偏低警示</strong><p>目前顯示 SpO₂ 89%，請依臨床流程確認病人及設備狀態。</p></div><span class="alert-time">08:46</span></div>
+          <div class="alert-item"><span class="dot"></span><div><strong>ICU-03｜心率偏高提醒</strong><p>顯示 HR 108 bpm，請評估趨勢與臨床情況。</p></div><span class="alert-time">08:42</span></div>
+          <div class="alert-item"><span class="dot"></span><div><strong>ICU-05｜血壓觀察提醒</strong><p>顯示血壓 148/88 mmHg，請依醫囑追蹤。</p></div><span class="alert-time">08:38</span></div>
+        </div>
+      </section>
+      <section class="panel">
+        <div class="panel-head"><h2>本班照護工作</h2><span class="hint">可勾選完成狀態</span></div>
+        <div class="tasks">
+          <label class="task"><input type="checkbox"> ICU-01 呼吸器與管路安全檢查 <span class="tag">優先</span></label>
+          <label class="task"><input type="checkbox"> ICU-01 依醫囑複評生命徵象 <span class="tag">優先</span></label>
+          <label class="task"><input type="checkbox"> ICU-02 翻身與皮膚評估 <span class="tag">例行</span></label>
+          <label class="task"><input type="checkbox"> ICU-03 輸液量與出入量核對 <span class="tag">例行</span></label>
+          <label class="task"><input type="checkbox"> ICU-05 神經學評估紀錄 <span class="tag">例行</span></label>
+        </div>
+      </section>
+      <section class="panel">
+        <div class="panel-head"><h2>交班摘要</h2><span class="hint">本班示範</span></div>
+        <div style="font-size:12px;color:var(--muted);line-height:1.8">
+          <div><b style="color:var(--text)">需優先交接：</b>ICU-01 血氧警示待確認。</div>
+          <div><b style="color:var(--text)">持續觀察：</b>ICU-03 心率趨勢、ICU-05 血壓。</div>
+          <div><b style="color:var(--text)">工作提醒：</b>確認未完成照護工作及紀錄。</div>
+        </div>
+      </section>
+    </aside>
+  </div>
+  <footer>原型展示用途｜所有病人、數值、警示與工作項目均為虛構示範資料，不可用於臨床決策或取代監視器、醫囑及護理紀錄系統。</footer>
+</main>
+<script>
+const data={
+ "ICU-01":["92 bpm","89%","92/58","37.8°C"],
+ "ICU-02":["78 bpm","97%","118/72","36.9°C"],
+ "ICU-03":["108 bpm","95%","110/68","38.1°C"],
+ "ICU-04":["70 bpm","98%","122/76","36.7°C"],
+ "ICU-05":["84 bpm","96%","148/88","37.1°C"],
+ "ICU-06":["76 bpm","97%","116/70","36.8°C"]
+};
+document.querySelectorAll(".bed").forEach(btn=>btn.addEventListener("click",()=>{
+  document.querySelectorAll(".bed").forEach(b=>b.classList.remove("selected"));
+  btn.classList.add("selected");
+  const id=btn.dataset.bed, v=data[id];
+  document.getElementById("detail-title").textContent=id+" 病人監測摘要";
+  ["d-hr","d-spo2","d-bp","d-temp"].forEach((x,i)=>document.getElementById(x).textContent=v[i]);
+}));
+function tick(){document.getElementById("clock").textContent=new Date().toLocaleString("zh-TW",{hour12:false});}
+tick();setInterval(tick,1000);
+function draw(){
+ const c=document.getElementById("trend"),ctx=c.getContext("2d"),w=c.width,h=c.height;
+ ctx.clearRect(0,0,w,h);ctx.font="13px sans-serif";ctx.strokeStyle="#293a52";ctx.fillStyle="#9fb0c6";ctx.lineWidth=1;
+ for(let i=0;i<5;i++){let y=20+i*32;ctx.beginPath();ctx.moveTo(45,y);ctx.lineTo(w-15,y);ctx.stroke();}
+ for(let i=0;i<7;i++){let x=45+i*(w-65)/6;ctx.fillText((i*1)+"h",x-8,h-8);}
+ function line(vals,color,min,max){ctx.beginPath();ctx.strokeStyle=color;ctx.lineWidth=3;vals.forEach((v,i)=>{let x=45+i*(w-65)/ (vals.length-1),y=20+(max-v)/(max-min)*128;i?ctx.lineTo(x,y):ctx.moveTo(x,y)});ctx.stroke();}
+ line([82,85,80,88,91,86,92,90,92,89,92,92],"#64b5f6",60,120);
+ line([97,97,96,96,95,96,94,93,92,91,90,89],"#36c98f",85,100);
+}
+draw();window.addEventListener("resize",draw);
+</script>
+</body>
+</html>
